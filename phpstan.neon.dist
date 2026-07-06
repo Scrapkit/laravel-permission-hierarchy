@@ -1,0 +1,13 @@
+includes:
+    - phpstan-baseline.neon
+
+parameters:
+    level: 5
+    paths:
+        - src
+        - config
+        - database
+    tmpDir: build/phpstan
+    ignoreErrors:
+        # The HasRoleHierarchy and HasHierarchyRank traits are consumed by the host app's models.
+        - identifier: trait.unused
