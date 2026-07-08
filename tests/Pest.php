@@ -2,6 +2,7 @@
 
 use Scrapkit\PermissionHierarchy\Models\Role;
 use Scrapkit\PermissionHierarchy\Tests\TestCase;
+use Scrapkit\PermissionHierarchy\Tests\TestSupport\BaseControllerTestCase;
 use Scrapkit\PermissionHierarchy\Tests\TestSupport\CustomGateNameTestCase;
 use Scrapkit\PermissionHierarchy\Tests\TestSupport\CustomRoleTestCase;
 use Scrapkit\PermissionHierarchy\Tests\TestSupport\DisabledGateTestCase;
@@ -15,6 +16,7 @@ uses(TestCase::class)->in(
     'MigrationTest.php',
 );
 uses(CustomGateNameTestCase::class)->in('GateConfigTest.php');
+uses(BaseControllerTestCase::class)->in('BaseControllerTest.php', 'BaseControllerResolutionTest.php');
 uses(DisabledGateTestCase::class)->in('DisabledGateTest.php');
 uses(CustomRoleTestCase::class)->in('CustomRoleTest.php');
 

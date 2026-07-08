@@ -21,4 +21,12 @@ return [
      */
     'register_gate' => true,
 
+    /*
+     * Namespaces searched, in order, when the BaseController deduces the
+     * model class from the controller name (UserController -> User). The
+     * first existing class wins. A controller's $model property takes
+     * precedence over the deduction.
+     */
+    'model_namespaces' => ['App\\Models'],
+
 ];

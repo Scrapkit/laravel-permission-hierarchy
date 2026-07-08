@@ -70,6 +70,14 @@ return [
      */
     'register_gate' => true,
 
+    /*
+     * Namespaces searched, in order, when the BaseController deduces the
+     * model class from the controller name (UserController -> User). The
+     * first existing class wins. A controller's $model property takes
+     * precedence over the deduction.
+     */
+    'model_namespaces' => ['App\\Models'],
+
 ];
 ```
 
@@ -161,6 +169,65 @@ Route::put('/users/{user}', [UserController::class, 'update'])
 You can rename the ability via the `gate` config key, or set `register_gate` to `false` and call the trait methods from your own policies.
 
 A `Gate::before` check in your application (e.g. a super-admin bypass) takes precedence over this gate, as with any other ability.
+
+### Automatic resource authorization (BaseController)
+
+Instead of repeating the same constructor in every resource controller:
+
+```php
+class UserController extends Controller
+{
+    public function __construct()
+    {
+        $this->authorizeResource(User::class, 'user');
+    }
+}
+```
+
+extend the package's `BaseController` and the same authorization is applied automatically:
+
+```php
+use Scrapkit\PermissionHierarchy\Http\Controllers\BaseController;
+
+class UserController extends BaseController
+{
+    // index, show, create, store, edit, update and destroy are now
+    // authorized against UserPolicy — no constructor needed.
+}
+```
+
+The model class is deduced from the controller name (`UserController` → `User`) by searching the `model_namespaces` config (default `['App\Models']`) in order, and each resource action is authorized against the model's Policy using Laravel's standard ability map:
+
+| Controller method | Policy ability | Receives |
+| --- | --- | --- |
+| `index` | `viewAny` | model class |
+| `create`, `store` | `create` | model class |
+| `show` | `view` | route-bound model |
+| `edit`, `update` | `update` | route-bound model |
+| `destroy` | `delete` | route-bound model |
+
+The route-bound model (e.g. `PUT /users/5`) is passed to the policy, so route model binding must be active — the `web` and `api` middleware groups already include `SubstituteBindings`. Methods outside the map (e.g. a custom `publish`) are not authorized automatically; authorize them yourself or override `resourceAbilityMap()` as you would with a plain `authorizeResource()` controller.
+
+Escape hatches:
+
+```php
+class InvoiceController extends BaseController
+{
+    // Explicit model, skips name-based deduction:
+    protected ?string $model = \App\Domain\Billing\Invoice::class;
+}
+
+class DashboardController extends BaseController
+{
+    // No backing model — opt out of automatic authorization:
+    protected bool $authorizesResources = false;
+}
+```
+
+Two things to keep in mind:
+
+- The behavior is **fail-closed**: when no model can be deduced and the controller hasn't opted out, every request to that controller throws a `RuntimeException` explaining how to fix it. The exception is thrown at request time (not on instantiation), so `php artisan route:list` keeps working.
+- If a child controller defines its own `__construct()`, it must call `parent::__construct()`, otherwise the automatic authorization is silently skipped.
 
 ## Testing
 
