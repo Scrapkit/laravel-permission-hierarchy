@@ -8,6 +8,6 @@ it('registers the gate under the configured ability name', function () {
 });
 
 it('applies the hierarchy rule through the configured ability', function () {
-    expect(createUserWithRanks(10)->can('acme.manage', createUserWithRanks(5)))->toBeTrue()
+    expect(createUserWithRanks(5)->can('acme.manage', createUserWithRanks(10)))->toBeTrue()
         ->and(createUserWithRanks(5)->can('acme.manage', createUserWithRanks(5)))->toBeFalse();
 });

@@ -7,5 +7,5 @@ it('does not register the gate when disabled in the config', function () {
 });
 
 it('still exposes the trait methods when the gate is disabled', function () {
-    expect(createUserWithRanks(10)->canManage(createUserWithRanks(5)))->toBeTrue();
+    expect(createUserWithRanks(5)->canManage(createUserWithRanks(10)))->toBeTrue();
 });

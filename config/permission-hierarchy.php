@@ -11,7 +11,8 @@ return [
 
     /*
      * The column added to the roles table that holds the hierarchy rank.
-     * A higher value means a more privileged role.
+     * Rank 0 is the top of the hierarchy: a greater value
+     * means a less privileged role.
      */
     'column' => 'hierarchy_rank',
 

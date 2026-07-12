@@ -5,10 +5,10 @@
 [![GitHub Code Style Action Status](https://github.com/Scrapkit/laravel-permission-hierarchy/actions/workflows/fix-php-code-style-issues.yml/badge.svg)](https://github.com/Scrapkit/laravel-permission-hierarchy/actions?query=workflow%3A"Fix+PHP+code+style+issues"+branch%3Amain)
 [![Total Downloads](https://img.shields.io/packagist/dt/scrapkit/laravel-permission-hierarchy.svg?style=flat-square)](https://packagist.org/packages/scrapkit/laravel-permission-hierarchy)
 
-Adds a role hierarchy on top of [spatie/laravel-permission](https://github.com/spatie/laravel-permission): every role gets a `hierarchy_rank` (the higher the value, the more privileged the role), and a user may only manage users whose rank is **strictly lower** than their own.
+Adds a role hierarchy on top of [spatie/laravel-permission](https://github.com/spatie/laravel-permission): every role gets a `hierarchy_rank` (rank `0` is the top of the hierarchy; the greater the value, the less privileged the role), and a user may only manage users whose rank is **strictly worse** (greater) than their own.
 
 ```php
-$admin->assignRole($adminRole);     // hierarchy_rank: 100
+$admin->assignRole($adminRole);     // hierarchy_rank: 0
 $operator->assignRole($operatorRole); // hierarchy_rank: 10
 
 $admin->canManage($operator);   // true
@@ -39,7 +39,7 @@ php artisan vendor:publish --tag="permission-hierarchy-migrations"
 php artisan migrate
 ```
 
-Existing roles default to rank `0`, the lowest tier. Negative ranks are allowed if you need tiers below that later.
+Existing roles default to rank `0`, the **top** tier — review the ranks of your roles right after migrating. Negative ranks are allowed if you ever need tiers above `0`.
 
 Optionally publish the config file:
 
@@ -139,7 +139,7 @@ Semantics:
 | no roles | anyone | ❌ denied |
 | any role (even rank 0) | no roles | ✅ allowed |
 
-A user with multiple roles is ranked by their **highest** role. `hierarchyRank()` reads the loaded `roles` relation — eager load `roles` to avoid extra queries, and refresh the relation if ranks change mid-request.
+A user with multiple roles is ranked by their **best** (lowest-value) role. `hierarchyRank()` reads the loaded `roles` relation — eager load `roles` to avoid extra queries, and refresh the relation if ranks change mid-request.
 
 ### Gate
 

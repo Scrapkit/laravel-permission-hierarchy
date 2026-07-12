@@ -10,12 +10,12 @@ it('supports a consumer role model using the HasHierarchyRank trait', function (
 
 it('applies the hierarchy rule end-to-end with a custom role model', function () {
     $manager = createUser();
-    $manager->assignRole(CustomRole::create(['name' => 'manager', 'hierarchy_rank' => 10]));
+    $manager->assignRole(CustomRole::create(['name' => 'manager', 'hierarchy_rank' => 5]));
 
     $employee = createUser();
-    $employee->assignRole(CustomRole::create(['name' => 'employee', 'hierarchy_rank' => 5]));
+    $employee->assignRole(CustomRole::create(['name' => 'employee', 'hierarchy_rank' => 10]));
 
-    expect($manager->load('roles')->hierarchyRank())->toBe(10)
+    expect($manager->load('roles')->hierarchyRank())->toBe(5)
         ->and($manager->canManage($employee))->toBeTrue()
         ->and($employee->canManage($manager))->toBeFalse();
 });
