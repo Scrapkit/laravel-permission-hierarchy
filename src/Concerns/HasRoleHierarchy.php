@@ -18,8 +18,9 @@ use Spatie\Permission\Contracts\Role;
 trait HasRoleHierarchy
 {
     /**
-     * The user's effective rank: the highest hierarchy rank among their
-     * roles, or null when the user has no roles.
+     * The user's effective rank: the best (lowest) hierarchy rank among
+     * their roles, or null when the user has no roles. Rank 0 is the top
+     * of the hierarchy; greater values sit further down.
      */
     public function hierarchyRank(): ?int
     {
@@ -27,13 +28,14 @@ trait HasRoleHierarchy
             return null;
         }
 
-        return (int) $this->roles->max(config('permission-hierarchy.column', 'hierarchy_rank'));
+        return (int) $this->roles->min(config('permission-hierarchy.column', 'hierarchy_rank'));
     }
 
     /**
-     * Whether this user's effective rank is strictly higher than the given
-     * user's. A user without roles outranks no one; a target without roles
-     * (or without this trait) is outranked by any user holding a role.
+     * Whether this user's effective rank is strictly better (lower number)
+     * than the given user's. A user without roles outranks no one; a target
+     * without roles (or without this trait) is outranked by any user
+     * holding a role.
      */
     public function outranks(Model $user): bool
     {
@@ -45,12 +47,12 @@ trait HasRoleHierarchy
 
         $userRank = method_exists($user, 'hierarchyRank') ? $user->hierarchyRank() : null;
 
-        return $userRank === null || $ownRank > $userRank;
+        return $userRank === null || $ownRank < $userRank;
     }
 
     /**
      * Whether this user may manage the given user: only users with a
-     * strictly lower effective rank can be managed.
+     * strictly worse (greater) effective rank can be managed.
      */
     public function canManage(Model $user): bool
     {
