@@ -5,6 +5,13 @@ All notable changes to `laravel-permission-hierarchy` will be documented in this
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.0] - 2026-07-25
+
+First stable release. No code changes from 0.2.0: the public API — including the
+hierarchy direction inverted in 0.2.0, where rank `0` is the top — has been
+reviewed and is now frozen. From here on any breaking change requires a MAJOR,
+and anything removed is deprecated in a MINOR first.
+
 ## [0.2.0] - 2026-07-12
 
 ### Changed
