@@ -2,12 +2,14 @@
 
 namespace Scrapkit\PermissionHierarchy\Concerns;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
+use Scrapkit\PermissionHierarchy\Support\SuperAdmin;
 use Spatie\Permission\Contracts\Role;
 
 /**
- * Compares users through the hierarchy rank of their roles.
+ * Compares users and roles through their hierarchy rank.
  *
  * Meant for models using \Spatie\Permission\Traits\HasRoles.
  *
@@ -32,12 +34,20 @@ trait HasRoleHierarchy
     }
 
     /**
-     * Whether this user's effective rank is strictly better (lower number)
-     * than the given user's. A user without roles outranks no one; a target
-     * without roles (or without this trait) is outranked by any user
-     * holding a role.
+     * Whether this user holds the configured super admin role.
      */
-    public function outranks(Model $user): bool
+    public function isSuperAdmin(): bool
+    {
+        return SuperAdmin::is($this);
+    }
+
+    /**
+     * Whether this user's effective rank is strictly better (lower number)
+     * than the given user's or role's. A user without roles outranks no one;
+     * a target user without roles (or without this trait) is outranked by any
+     * user holding a role.
+     */
+    public function outranks(Model $target): bool
     {
         $ownRank = $this->hierarchyRank();
 
@@ -45,17 +55,40 @@ trait HasRoleHierarchy
             return false;
         }
 
-        $userRank = method_exists($user, 'hierarchyRank') ? $user->hierarchyRank() : null;
+        if ($target instanceof Role) {
+            return $ownRank < (int) $target->getAttribute(config('permission-hierarchy.column', 'hierarchy_rank'));
+        }
 
-        return $userRank === null || $ownRank < $userRank;
+        $targetRank = method_exists($target, 'hierarchyRank') ? $target->hierarchyRank() : null;
+
+        return $targetRank === null || $ownRank < $targetRank;
     }
 
     /**
-     * Whether this user may manage the given user: only users with a
-     * strictly worse (greater) effective rank can be managed.
+     * Whether this user may manage the given user or role: only targets with
+     * a strictly worse (greater) rank can be managed. Nobody manages a super
+     * admin, and a super admin manages everyone else, whatever the ranks.
      */
-    public function canManage(Model $user): bool
+    public function canManage(Model $target): bool
     {
-        return $this->outranks($user);
+        if (SuperAdmin::is($target)) {
+            return false;
+        }
+
+        return $this->isSuperAdmin() || $this->outranks($target);
+    }
+
+    /**
+     * Exclude the users holding the super admin role.
+     *
+     * @param  Builder<covariant Model>  $query
+     */
+    public function scopeWithoutSuperAdmin(Builder $query): void
+    {
+        $name = SuperAdmin::roleName();
+
+        if ($name !== null) {
+            $query->whereDoesntHave('roles', fn (Builder $roles) => $roles->where('name', $name));
+        }
     }
 }
