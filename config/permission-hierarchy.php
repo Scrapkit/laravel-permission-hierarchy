@@ -22,4 +22,11 @@ return [
      */
     'register_gate' => true,
 
+    /*
+     * The name of the super admin role. Its users hold every Gate ability, and
+     * neither they nor the role can be managed by anyone, whatever the ranks.
+     * Set to null to disable the feature.
+     */
+    'super_admin_role' => 'superAdmin',
+
 ];

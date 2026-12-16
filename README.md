@@ -5,7 +5,7 @@
 [![GitHub Code Style Action Status](https://github.com/Scrapkit/laravel-permission-hierarchy/actions/workflows/fix-php-code-style-issues.yml/badge.svg)](https://github.com/Scrapkit/laravel-permission-hierarchy/actions?query=workflow%3A"Fix+PHP+code+style+issues"+branch%3Amain)
 [![Total Downloads](https://img.shields.io/packagist/dt/scrapkit/laravel-permission-hierarchy.svg?style=flat-square)](https://packagist.org/packages/scrapkit/laravel-permission-hierarchy)
 
-Adds a role hierarchy on top of [spatie/laravel-permission](https://github.com/spatie/laravel-permission): every role gets a `hierarchy_rank` (rank `0` is the top of the hierarchy; the greater the value, the less privileged the role), and a user may only manage users whose rank is **strictly worse** (greater) than their own.
+Adds a role hierarchy on top of [spatie/laravel-permission](https://github.com/spatie/laravel-permission): every role gets a `hierarchy_rank` (rank `0` is the top of the hierarchy; the greater the value, the less privileged the role), and a user may only manage users and roles whose rank is **strictly worse** (greater) than their own. One role, the [super admin](#super-admin), sits outside the ranking: it can do everything and nobody can manage it.
 
 ```php
 $admin->assignRole($adminRole);     // hierarchy_rank: 0
@@ -39,7 +39,7 @@ php artisan vendor:publish --tag="permission-hierarchy-migrations"
 php artisan migrate
 ```
 
-Existing roles default to rank `0`, the **top** tier — review the ranks of your roles right after migrating. Negative ranks are allowed if you ever need tiers above `0`.
+Roles that already exist get rank `0`, the **top** tier — review their ranks right after migrating. Roles created later without a rank go to the **bottom**. Negative ranks are allowed if you ever need tiers above `0`.
 
 Optionally publish the config file:
 
@@ -60,7 +60,8 @@ return [
 
     /*
      * The column added to the roles table that holds the hierarchy rank.
-     * A higher value means a more privileged role.
+     * Rank 0 is the top of the hierarchy: a greater value
+     * means a less privileged role.
      */
     'column' => 'hierarchy_rank',
 
@@ -69,6 +70,13 @@ return [
      * HasRoleHierarchy trait methods.
      */
     'register_gate' => true,
+
+    /*
+     * The name of the super admin role. Its users hold every Gate ability, and
+     * neither they nor the role can be managed by anyone, whatever the ranks.
+     * Set to null to disable the feature.
+     */
+    'super_admin_role' => 'superAdmin',
 
 ];
 ```
@@ -113,33 +121,79 @@ class User extends Authenticatable
 
 ## Usage
 
-Assign ranks when creating roles:
+Assign ranks when creating roles, or leave the rank out to place the role at the bottom:
 
 ```php
-Role::create(['name' => 'superAdmin', 'hierarchy_rank' => 100]);
-Role::create(['name' => 'admin', 'hierarchy_rank' => 50]);
-Role::create(['name' => 'operator', 'hierarchy_rank' => 10]);
+Role::create(['name' => 'superAdmin', 'hierarchy_rank' => 0]);
+Role::create(['name' => 'admin', 'hierarchy_rank' => 1]);
+Role::create(['name' => 'operator', 'hierarchy_rank' => 2]);
+Role::create(['name' => 'guest']); // hierarchy_rank: 3
 ```
 
 ### Trait methods
 
 ```php
-$user->hierarchyRank(); // highest rank among the user's roles, null when the user has no roles
-$user->outranks($other); // true when the user's rank is strictly higher
-$user->canManage($other); // the business rule: manage only strictly lower-ranked users
+$user->hierarchyRank();     // best (lowest) rank among the user's roles, null without roles
+$user->outranks($target);   // true when the user's rank is strictly better than the user's or role's
+$user->canManage($target);  // the business rule, for users and roles alike
+$user->isSuperAdmin();      // true when the user holds the super admin role
 ```
 
 Semantics:
 
-| Actor | Target | `canManage` |
+| Actor | Target user or role | `canManage` |
 | --- | --- | --- |
-| higher rank | lower rank | ✅ allowed |
+| better rank | worse rank | ✅ allowed |
 | same rank (including self) | same rank | ❌ denied |
-| lower rank | higher rank | ❌ denied |
-| no roles | anyone | ❌ denied |
-| any role (even rank 0) | no roles | ✅ allowed |
+| worse rank | better rank | ❌ denied |
+| no roles | anything | ❌ denied |
+| any role | user without roles | ✅ allowed |
+| super admin | anything but a super admin | ✅ allowed |
+| anyone, super admins included | super admin user or role | ❌ denied |
 
-A user with multiple roles is ranked by their **best** (lowest-value) role. `hierarchyRank()` reads the loaded `roles` relation — eager load `roles` to avoid extra queries, and refresh the relation if ranks change mid-request.
+A user with multiple roles is ranked by their **best** (lowest-value) role. `hierarchyRank()` and `isSuperAdmin()` read the loaded `roles` relation — eager load `roles` to avoid extra queries, and refresh the relation if roles change mid-request.
+
+### Query scopes
+
+```php
+Role::manageableBy($user)->get();  // the roles the user can manage, and so assign to others
+Role::withoutSuperAdmin()->get();  // every role but the super admin one
+User::withoutSuperAdmin()->get();  // every user but the super admins
+```
+
+### Validation rules
+
+```php
+use Scrapkit\PermissionHierarchy\Rules\AssignableRole;
+use Scrapkit\PermissionHierarchy\Rules\GrantablePermissions;
+use Scrapkit\PermissionHierarchy\Rules\UnreservedRoleName;
+
+// Assigning a role to a user
+'role' => ['required', 'string', new AssignableRole($this->user())],
+
+// Creating or updating a role
+'name' => ['required', 'string', new UnreservedRoleName],
+'permissions' => ['array', new GrantablePermissions($this->user(), $this->route('role'))],
+```
+
+- `AssignableRole` accepts a role the user can manage. Only the rank counts, not the permissions the role holds.
+- `GrantablePermissions` expects the complete list of permission names the role should end up with. It fails when that list adds or removes a permission the user does not hold. Leave out the role when creating one.
+- `UnreservedRoleName` refuses the super admin role name. Use it on every form that names a role: the name alone is what makes a role super admin.
+
+The rules do not replace authorization: check `canManage()` in your policies too.
+
+### Super admin
+
+Users holding the role named in `super_admin_role` (default `superAdmin`) are granted every Gate ability through `Gate::before`. When a super admin user or role is the **target** of the check, the bypass steps aside and your policy decides, so calling `canManage()` there is enough to protect them:
+
+```php
+public function update(User $user, User $target): bool
+{
+    return $user->can('user:update') && $user->canManage($target);
+}
+```
+
+An ability whose policy does not call `canManage()` is not protected. Set `super_admin_role` to `null` to disable the feature.
 
 ### Gate
 
@@ -158,9 +212,17 @@ Route::put('/users/{user}', [UserController::class, 'update'])
     ->middleware('can:users.manage,user');
 ```
 
-You can rename the ability via the `gate` config key, or set `register_gate` to `false` and call the trait methods from your own policies.
+You can rename the ability via the `gate` config key, or set `register_gate` to `false` and call the trait methods from your own policies. The super admin bypass does not depend on `register_gate`.
 
-A `Gate::before` check in your application (e.g. a super-admin bypass) takes precedence over this gate, as with any other ability.
+A `Gate::before` check of your own takes precedence over this gate, as with any other ability. Do not add one for super admins: it would also apply to checks against other super admins.
+
+## Upgrading from 1.x
+
+1. **Super admin.** A role named `superAdmin` is now granted every Gate ability. If yours has another name, set `super_admin_role`; if you do not want this, set it to `null`.
+2. **Remove your own bypass.** Delete any `Gate::before` that returns `true` for super admins, or it will keep overriding the protection of other super admins.
+3. **Managing super admins.** `canManage()` and the `users.manage` ability now deny every super admin target, even to another super admin.
+4. **Role targets.** `outranks()` and `canManage()` now compare the rank of a role passed as target. In 1.x any user with a role outranked every role.
+5. **Roles without a rank.** They are now created at the bottom instead of at rank `0`. Pass `'hierarchy_rank' => 0` if you relied on the old default.
 
 ## Testing
 
